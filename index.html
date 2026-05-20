@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Sphere – Preset 2</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;color:#ededed;font-family:Arial,Helvetica,sans-serif;overflow:hidden}
+#main{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background-image:url(bg.png);background-size:cover;background-repeat:no-repeat;background-attachment:fixed;background-position:center;overflow:hidden;cursor:grab}
+#sphere-container{position:relative;width:320px;height:320px;will-change:transform}
+#plasma-wrap{position:absolute;top:0;left:0;width:320px;height:320px;z-index:1}
+#blur-circle{position:absolute;border-radius:50%;pointer-events:none;z-index:0}
+#plasma-canvas{position:absolute;top:0;left:0;z-index:1;width:320px;height:320px}
+#rings-wrap{position:absolute;top:0;left:0;width:320px;height:320px;z-index:2;pointer-events:none;display:flex;align-items:center;justify-content:center}
+#particle-layer{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:3;pointer-events:none;will-change:transform}
+#particle-canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+@keyframes ghostSpin{from{transform:rotateY(360deg) rotateX(-360deg) rotateZ(360deg)}to{transform:rotateY(0) rotateX(0) rotateZ(0)}}
+.ring-container{position:relative;transform-style:preserve-3d}
+.ring{position:absolute;top:0;left:0;border-radius:99em}
+
+/* Control Panel */
+#gear-btn{position:fixed;top:20px;right:20px;z-index:102;width:40px;height:40px;border-radius:50%;background:rgba(10,10,20,.85);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);color:#4fc3f7;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(0,0,0,.4)}
+#panel{position:fixed;top:70px;right:20px;width:310px;background:rgba(10,10,20,.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-radius:12px;border:1px solid rgba(255,255,255,.08);color:#fff;z-index:101;box-shadow:0 8px 32px rgba(0,0,0,.5);max-height:80vh;display:none;flex-direction:column}
+#panel.open{display:flex}
+#panel-header{padding:12px 16px 8px;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.06);flex-shrink:0}
+#panel-header span:first-child{font-size:14px;font-weight:700;color:#4fc3f7}
+#panel-header span:last-child{font-size:11px;color:#555;letter-spacing:1px}
+#panel-body{padding:16px;overflow-y:auto;flex:1}
+.section{border-bottom:1px solid rgba(255,255,255,.06);padding-bottom:8px;margin-bottom:8px}
+.section-head{display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+.section-head .dot{width:8px;height:8px;border-radius:50%;transition:background .2s}
+.section-head .title{font-size:13px;font-weight:600;color:#e0e0e0}
+.toggle-btn{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:4px;color:#666;font-size:10px;padding:2px 8px;cursor:pointer;transition:all .2s}
+.toggle-btn.on{background:rgba(79,195,247,.15);color:#4fc3f7}
+.section-body{margin-top:8px;display:flex;flex-direction:column;gap:4px;padding-left:16px}
+.slider-row{display:flex;align-items:center;gap:8px;font-size:12px}
+.slider-row span:first-child{min-width:90px;color:#aaa}
+.slider-row input[type=range]{flex:1;accent-color:#4fc3f7}
+.slider-row .val{min-width:48px;text-align:right;font-family:monospace;color:#ccc;font-size:11px}
+.color-row{display:flex;align-items:center;gap:8px;font-size:12px}
+.color-row span:first-child{min-width:90px;color:#aaa}
+.color-row input[type=color]{width:28px;height:22px;border:none;background:none;cursor:pointer}
+.color-row .val{font-family:monospace;color:#ccc;font-size:11px}
+</style>
+</head>
+<body>
+
+<div id="main">
+  <div id="sphere-container">
+    <div id="plasma-wrap">
+      <div id="blur-circle"></div>
+      <canvas id="plasma-canvas" width="320" height="320"></canvas>
+    </div>
+    <div id="rings-wrap"></div>
+  </div>
+</div>
+
+<div id="particle-layer">
+  <canvas id="particle-canvas"></canvas>
+</div>
+
+<button id="gear-btn">⚙</button>
+<div id="panel">
+  <div id="panel-header"><span>Layer Controls</span><span>⠿ drag</span></div>
+  <div id="panel-body"></div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ── CONFIG (Preset 2 values) ── */
+const CONFIG = {
+  plasma: {
+    diameter: 100,
+    timeScale: 1.2,
+    rotationSpeedX: 0.002,
+    rotationSpeedY: 0.005,
+    plasmaScale: 0.2,
+    plasmaBrightness: 1.31,
+    voidThreshold: 0.09,
+    colorDeep: '#ffffff',
+    colorMid: '#fbd6b1',
+    colorBright: '#c9a378',
+    shellColor: '#ffffff',
+    shellOpacity: 0.41,
+    shellBackColor: '#c9975e',
+    shellBackOpacity: 0.13,
+    bgBlur: 5,
+    bgBlurSize: 59,
+  },
+  rings: {
+    ringCount: 10,
+    diameter: 63,
+    spinDuration: 20,
+    ringDuration: 20,
+    delayStep: 0.07,
+    opacityStep: 0.03,
+    borderWidth: 1,
+    rainbowColors: ['#e87d7d','#dbdb76','#5eba5e','#7ad1d1','#94bfff','#ffdbb3'],
+  },
+  particles: {
+    scale: 0.48,
+    particleCount: 2000,
+    sphereRadius: 8,
+    particleSize: 0.08,
+    rotationSpeed: 0.002,
+    opacity: 0.8,
+    lightnessBase: 0.4,
+    lightnessRange: 0.3,
+    colorOverride: '#ffdd94',
+    repelRadius: 0.9,
+    repelStrength: 1.2,
+    dampening: 0.88,
+    returnStiffness: 0.06,
+    noiseAmount: 0.4,
+    jitter: 0.5,
+  },
+  bobbing: { enabled: true, amplitude: 12, speed: 0.1, easing: 0.5 },
+  visible: { plasma: true, rings: true, particles: true },
+};
+
+const BALL_SIZE = 320;
+
+/* ── HELPERS ── */
+function hexToRgb(hex) {
+  return [parseInt(hex.slice(1,3),16), parseInt(hex.slice(3,5),16), parseInt(hex.slice(5,7),16)];
+}
+function lerpColors(colors, t) {
+  if (!colors.length) return 'rgb(255,255,255)';
+  if (colors.length === 1) return colors[0];
+  const s = t * (colors.length - 1);
+  const i = Math.min(Math.floor(s), colors.length - 2);
+  const f = s - i;
+  const [r1,g1,b1] = hexToRgb(colors[i]);
+  const [r2,g2,b2] = hexToRgb(colors[i+1]);
+  return `rgb(${Math.round(r1+(r2-r1)*f)},${Math.round(g1+(g2-g1)*f)},${Math.round(b1+(b2-b1)*f)})`;
+}
+
+/* ── BOBBING ── */
+const sphereContainer = document.getElementById('sphere-container');
+const particleLayer = document.getElementById('particle-layer');
+const bobStart = performance.now();
+
+function updateBobbing() {
+  requestAnimationFrame(updateBobbing);
+  const b = CONFIG.bobbing;
+  if (!b.enabled) {
+    sphereContainer.style.transform = '';
+    particleLayer.style.transform = '';
+    return;
+  }
+  const elapsed = (performance.now() - bobStart) / 1000;
+  const raw = Math.sin(elapsed * b.speed * Math.PI * 2);
+  const sign = raw >= 0 ? 1 : -1;
+  const shaped = sign * Math.pow(Math.abs(raw), 1 / Math.max(b.easing, 0.1));
+  const offset = shaped * b.amplitude;
+  sphereContainer.style.transform = `translateY(${offset}px)`;
+  particleLayer.style.transform = `translateY(${offset}px)`;
+}
+updateBobbing();
+
+/* ── BLUR CIRCLE ── */
+function updateBlur() {
+  const el = document.getElementById('blur-circle');
+  const c = CONFIG.plasma;
+  if (c.bgBlur > 0) {
+    const scale = c.bgBlurSize / 100;
+    const dim = BALL_SIZE * scale;
+    const off = (BALL_SIZE - dim) / 2;
+    el.style.display = 'block';
+    el.style.top = off + 'px';
+    el.style.left = off + 'px';
+    el.style.width = dim + 'px';
+    el.style.height = dim + 'px';
+    el.style.backdropFilter = `blur(${c.bgBlur}px)`;
+    el.style.webkitBackdropFilter = `blur(${c.bgBlur}px)`;
+  } else {
+    el.style.display = 'none';
+  }
+}
+updateBlur();
+
+/* ── ENERGY RINGS ── */
+function buildRings() {
+  const wrap = document.getElementById('rings-wrap');
+  wrap.innerHTML = '';
+  const c = CONFIG.rings;
+  const d = Math.round(BALL_SIZE * (c.diameter / 100));
+
+  const container = document.createElement('div');
+  container.className = 'ring-container';
+  container.style.width = d + 'px';
+  container.style.height = d + 'px';
+  container.style.animation = `ghostSpin ${c.spinDuration}s linear infinite`;
+
+  for (let i = 0; i < c.ringCount; i++) {
+    const t = c.ringCount > 1 ? i / (c.ringCount - 1) : 0;
+    const color = lerpColors(c.rainbowColors, t);
+    const opacity = c.opacityStep * (i + 1);
+    const delay = c.delayStep * (i + 1);
+
+    const ring = document.createElement('div');
+    ring.className = 'ring';
+    ring.style.width = d + 'px';
+    ring.style.height = d + 'px';
+    ring.style.border = `${c.borderWidth}px solid ${color}`;
+    ring.style.opacity = opacity;
+    ring.style.animation = `ghostSpin ${c.ringDuration}s linear ${delay}s infinite`;
+    container.appendChild(ring);
+  }
+  wrap.appendChild(container);
+}
+buildRings();
+
+/* ── PLASMA SPHERE (Three.js) ── */
+const noiseFunctions = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;
+  vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;
+  vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+float fbm(vec3 p){float t=0.0,a=0.5,f=1.0;for(int i=0;i<3;i++){t+=snoise(p*f)*a;a*=0.5;f*=2.0;}return t;}
+`;
+
+(function initPlasma() {
+  const canvas = document.getElementById('plasma-canvas');
+  const c = CONFIG.plasma;
+
+  const scene = new THREE.Scene();
+  scene.background = null;
+  const camera = new THREE.PerspectiveCamera(75, 1, 0.1, 100);
+  camera.position.z = 2.4;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setSize(BALL_SIZE, BALL_SIZE);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.9;
+
+  const group = new THREE.Group();
+  scene.add(group);
+  group.add(new THREE.PointLight(0x0088ff, 2.0, 10));
+
+  const shellGeo = new THREE.SphereGeometry(1.0, 64, 64);
+
+  const shellVert = `varying vec3 vN;varying vec3 vV;void main(){vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.0);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`;
+  const shellFrag = `varying vec3 vN;varying vec3 vV;uniform vec3 uColor;uniform float uOpacity;void main(){float f=pow(1.0-dot(normalize(vN),normalize(vV)),2.5);gl_FragColor=vec4(uColor,f*uOpacity);}`;
+
+  const shellBackMat = new THREE.ShaderMaterial({
+    vertexShader: shellVert, fragmentShader: shellFrag,
+    uniforms: { uColor: {value: new THREE.Color(c.shellBackColor)}, uOpacity: {value: c.shellBackOpacity} },
+    transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false,
+  });
+  const shellFrontMat = new THREE.ShaderMaterial({
+    vertexShader: shellVert, fragmentShader: shellFrag,
+    uniforms: { uColor: {value: new THREE.Color(c.shellColor)}, uOpacity: {value: c.shellOpacity} },
+    transparent: true, blending: THREE.AdditiveBlending, side: THREE.FrontSide, depthWrite: false,
+  });
+  group.add(new THREE.Mesh(shellGeo, shellBackMat));
+  group.add(new THREE.Mesh(shellGeo, shellFrontMat));
+
+  const plasmaVert = `varying vec3 vPos;varying vec3 vN;varying vec3 vV;void main(){vPos=position;vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.0);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}`;
+  const plasmaFrag = `uniform float uTime;uniform float uScale;uniform float uBrightness;uniform float uThreshold;uniform vec3 uColorDeep;uniform vec3 uColorMid;uniform vec3 uColorBright;varying vec3 vPos;varying vec3 vN;varying vec3 vV;
+${noiseFunctions}
+void main(){vec3 p=vPos*uScale;vec3 q=vec3(fbm(p+vec3(0.0,uTime*0.05,0.0)),fbm(p+vec3(5.2,1.3,2.8)+uTime*0.05),fbm(p+vec3(2.2,8.4,0.5)-uTime*0.02));float d=fbm(p+2.0*q);float t=(d+0.4)*0.8;float a=smoothstep(uThreshold,0.7,t);vec3 col=mix(uColorDeep,uColorMid,smoothstep(uThreshold,0.5,t));col=mix(col,uColorBright,smoothstep(0.5,0.8,t));col=mix(col,vec3(1.0),smoothstep(0.8,1.0,t));float facing=dot(normalize(vN),normalize(vV));float depth=(facing+1.0)*0.5;gl_FragColor=vec4(col*uBrightness,a*(0.02+0.98*depth));}`;
+
+  const plasmaGeo = new THREE.SphereGeometry(0.998, 128, 128);
+  const plasmaMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime:{value:0}, uScale:{value:c.plasmaScale}, uBrightness:{value:c.plasmaBrightness},
+      uThreshold:{value:c.voidThreshold}, uColorDeep:{value:new THREE.Color(c.colorDeep)},
+      uColorMid:{value:new THREE.Color(c.colorMid)}, uColorBright:{value:new THREE.Color(c.colorBright)},
+    },
+    vertexShader: plasmaVert, fragmentShader: plasmaFrag,
+    transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const plasmaMesh = new THREE.Mesh(plasmaGeo, plasmaMat);
+  group.add(plasmaMesh);
+
+  const pCount = 600;
+  const pPos = new Float32Array(pCount * 3);
+  const pSizes = new Float32Array(pCount);
+  for (let i = 0; i < pCount; i++) {
+    const r = 0.95 * Math.cbrt(Math.random());
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(2 * Math.random() - 1);
+    pPos[i*3] = r * Math.sin(ph) * Math.cos(th);
+    pPos[i*3+1] = r * Math.sin(ph) * Math.sin(th);
+    pPos[i*3+2] = r * Math.cos(ph);
+    pSizes[i] = Math.random();
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSizes, 1));
+  const innerPVert = `uniform float uTime;attribute float aSize;varying float vAlpha;void main(){vec3 p=position;p.y+=sin(uTime*0.2+p.x)*0.02;p.x+=cos(uTime*0.15+p.z)*0.02;vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=(8.0*aSize+4.0)*(1.0/-mv.z);vAlpha=0.8+0.2*sin(uTime+aSize*10.0);}`;
+  const innerPFrag = `uniform vec3 uColor;varying float vAlpha;void main(){vec2 uv=gl_PointCoord-vec2(0.5);float d=length(uv);if(d>0.5)discard;float g=pow(1.0-d*2.0,1.8);gl_FragColor=vec4(uColor,g*vAlpha);}`;
+  const pMat = new THREE.ShaderMaterial({
+    uniforms:{uTime:{value:0},uColor:{value:new THREE.Color(0xffffff)}},
+    vertexShader:innerPVert, fragmentShader:innerPFrag,
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false,
+  });
+  group.add(new THREE.Points(pGeo, pMat));
+
+  const t0 = performance.now();
+  function animate() {
+    requestAnimationFrame(animate);
+    if (!CONFIG.visible.plasma) { renderer.clear(); return; }
+    const cfg = CONFIG.plasma;
+    const t = (performance.now() - t0) / 1000;
+    plasmaMat.uniforms.uTime.value = t * cfg.timeScale;
+    plasmaMat.uniforms.uScale.value = cfg.plasmaScale;
+    plasmaMat.uniforms.uBrightness.value = cfg.plasmaBrightness;
+    plasmaMat.uniforms.uThreshold.value = cfg.voidThreshold;
+    plasmaMat.uniforms.uColorDeep.value.set(cfg.colorDeep);
+    plasmaMat.uniforms.uColorMid.value.set(cfg.colorMid);
+    plasmaMat.uniforms.uColorBright.value.set(cfg.colorBright);
+    shellFrontMat.uniforms.uColor.value.set(cfg.shellColor);
+    shellFrontMat.uniforms.uOpacity.value = cfg.shellOpacity;
+    shellBackMat.uniforms.uColor.value.set(cfg.shellBackColor);
+    shellBackMat.uniforms.uOpacity.value = cfg.shellBackOpacity;
+    pMat.uniforms.uTime.value = t;
+    plasmaMesh.rotation.y = t * 0.08;
+    group.rotation.x += cfg.rotationSpeedX;
+    group.rotation.y += cfg.rotationSpeedY;
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+/* ── PARTICLE SPHERE (Three.js) ── */
+(function initParticles() {
+  const canvas = document.getElementById('particle-canvas');
+  const c = CONFIG.particles;
+  const w = innerWidth, h = innerHeight;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, w / h, 0.1, 1000);
+  camera.position.z = 25;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  const raycaster = new THREE.Raycaster();
+  const intersectPlane = new THREE.Plane(new THREE.Vector3(0,0,1), 0);
+  const intersectPoint = new THREE.Vector3();
+  const mouseNDC = new THREE.Vector2(9999, 9999);
+  const mouseWorld = new THREE.Vector3();
+  let mouseActive = false;
+
+  window.addEventListener('resize', () => {
+    const nw = innerWidth, nh = innerHeight;
+    camera.aspect = nw / nh;
+    camera.updateProjectionMatrix();
+    renderer.setSize(nw, nh);
+  });
+  window.addEventListener('mousemove', e => {
+    mouseNDC.x = (e.clientX / innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / innerHeight) * 2 + 1;
+    mouseActive = true;
+  });
+  document.addEventListener('mouseleave', () => { mouseActive = false; });
+
+  function buildSphere() {
+    const cfg = CONFIG.particles;
+    const positions = new Float32Array(cfg.particleCount * 3);
+    const colors = new Float32Array(cfg.particleCount * 3);
+    const overrideColor = cfg.colorOverride ? new THREE.Color(cfg.colorOverride) : null;
+
+    for (let i = 0; i < cfg.particleCount; i++) {
+      const phi = Math.acos(-1 + (2 * i) / cfg.particleCount);
+      const theta = Math.sqrt(cfg.particleCount * Math.PI) * phi;
+      const x = cfg.sphereRadius * Math.cos(theta) * Math.sin(phi);
+      const y = cfg.sphereRadius * Math.sin(theta) * Math.sin(phi);
+      const z = cfg.sphereRadius * Math.cos(phi);
+      positions[i*3] = x + (Math.random() - 0.5) * cfg.jitter;
+      positions[i*3+1] = y + (Math.random() - 0.5) * cfg.jitter;
+      positions[i*3+2] = z + (Math.random() - 0.5) * cfg.jitter;
+
+      if (overrideColor) {
+        const depth = Math.sqrt(x*x+y*y+z*z) / cfg.sphereRadius;
+        const br = cfg.lightnessBase + depth * cfg.lightnessRange;
+        colors[i*3] = overrideColor.r * (0.5 + br);
+        colors[i*3+1] = overrideColor.g * (0.5 + br);
+        colors[i*3+2] = overrideColor.b * (0.5 + br);
+      }
+    }
+    return { positions, colors };
+  }
+
+  const { positions, colors } = buildSphere();
+  const basePositions = new Float32Array(positions);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+  const mat = new THREE.PointsMaterial({
+    size: c.particleSize, vertexColors: true,
+    blending: THREE.AdditiveBlending, transparent: true,
+    opacity: c.opacity, sizeAttenuation: true,
+  });
+
+  const particles = new THREE.Points(geo, mat);
+  scene.add(particles);
+
+  const count = c.particleCount;
+  const velocities = new Float32Array(count * 3);
+  const noiseAngles = new Float32Array(count);
+  const noiseSpeeds = new Float32Array(count);
+  const noiseAmps = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    noiseAngles[i] = Math.random() * Math.PI * 2;
+    noiseSpeeds[i] = 1.5 + Math.random() * 3.0;
+    noiseAmps[i] = 0.6 + Math.random() * 1.0;
+  }
+
+  const tmpVec = new THREE.Vector3();
+  let lastTime = performance.now();
+  let elapsed = 0;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    if (!CONFIG.visible.particles) { renderer.clear(); return; }
+    const now = performance.now();
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    elapsed += dt;
+    const cfg = CONFIG.particles;
+
+    mat.opacity = cfg.opacity;
+    mat.size = cfg.particleSize;
+    particles.scale.setScalar(cfg.scale);
+    particles.rotation.y += cfg.rotationSpeed;
+
+    const posArray = geo.attributes.position.array;
+
+    let mx = 9999, my = 9999, hasMouseInfluence = false;
+    if (mouseActive) {
+      raycaster.setFromCamera(mouseNDC, camera);
+      raycaster.ray.intersectPlane(intersectPlane, intersectPoint);
+      mouseWorld.copy(intersectPoint);
+      const inv = 1 / cfg.scale;
+      mx = mouseWorld.x * inv;
+      my = mouseWorld.y * inv;
+      hasMouseInfluence = true;
+    }
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const bx = basePositions[i3], by = basePositions[i3+1], bz = basePositions[i3+2];
+
+      if (hasMouseInfluence) {
+        const cosY = Math.cos(particles.rotation.y), sinY = Math.sin(particles.rotation.y);
+        const rx = bx * cosY + bz * sinY, ry = by;
+        tmpVec.set(rx - mx, ry - my, 0);
+        const dist = tmpVec.length();
+        if (dist < cfg.repelRadius && dist > 0.01) {
+          const t = 1 - dist / cfg.repelRadius;
+          const force = t * t * cfg.repelStrength;
+          const na = cfg.noiseAmount;
+          const np = noiseAngles[i] + elapsed * noiseSpeeds[i];
+          const nx = Math.cos(np) * noiseAmps[i] * na;
+          const ny = Math.sin(np * 1.3) * noiseAmps[i] * na;
+          const nz = Math.sin(np * 0.7) * noiseAmps[i] * 0.6 * na;
+          tmpVec.normalize();
+          velocities[i3] += (tmpVec.x * force + nx * t) * dt * 60;
+          velocities[i3+1] += (tmpVec.y * force + ny * t) * dt * 60;
+          velocities[i3+2] += (nz * t + tmpVec.x * force * 0.3) * dt * 60;
+        }
+      }
+
+      velocities[i3] += (bx - posArray[i3]) * cfg.returnStiffness;
+      velocities[i3+1] += (by - posArray[i3+1]) * cfg.returnStiffness;
+      velocities[i3+2] += (bz - posArray[i3+2]) * cfg.returnStiffness;
+      velocities[i3] *= cfg.dampening;
+      velocities[i3+1] *= cfg.dampening;
+      velocities[i3+2] *= cfg.dampening;
+      posArray[i3] += velocities[i3] * dt * 60;
+      posArray[i3+1] += velocities[i3+1] * dt * 60;
+      posArray[i3+2] += velocities[i3+2] * dt * 60;
+    }
+    geo.attributes.position.needsUpdate = true;
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+/* ── CONTROL PANEL ── */
+(function initPanel() {
+  const gearBtn = document.getElementById('gear-btn');
+  const panel = document.getElementById('panel');
+  const body = document.getElementById('panel-body');
+  let open = false;
+
+  gearBtn.addEventListener('click', () => {
+    open = !open;
+    panel.classList.toggle('open', open);
+    gearBtn.textContent = open ? '✕' : '⚙';
+  });
+
+  function slider(label, obj, key, min, max, step, cb) {
+    const row = document.createElement('div');
+    row.className = 'slider-row';
+    const decimals = step < 0.1 ? 3 : step < 1 ? 2 : 0;
+    row.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${obj[key]}"><span class="val">${obj[key].toFixed(decimals)}</span>`;
+    const input = row.querySelector('input');
+    const val = row.querySelector('.val');
+    input.addEventListener('input', () => {
+      obj[key] = parseFloat(input.value);
+      val.textContent = obj[key].toFixed(decimals);
+      if (cb) cb();
+    });
+    return row;
+  }
+
+  function colorPicker(label, obj, key, cb) {
+    const row = document.createElement('div');
+    row.className = 'color-row';
+    row.innerHTML = `<span>${label}</span><input type="color" value="${obj[key]}"><span class="val">${obj[key]}</span>`;
+    const input = row.querySelector('input');
+    const val = row.querySelector('.val');
+    input.addEventListener('input', () => {
+      obj[key] = input.value;
+      val.textContent = input.value;
+      if (cb) cb();
+    });
+    return row;
+  }
+
+  function section(title, visKey, children, onChange) {
+    const div = document.createElement('div');
+    div.className = 'section';
+    const head = document.createElement('div');
+    head.className = 'section-head';
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    dot.style.background = CONFIG.visible[visKey] ? '#4fc3f7' : '#555';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'title';
+    titleEl.textContent = title;
+    const left = document.createElement('div');
+    left.style.display = 'flex';
+    left.style.alignItems = 'center';
+    left.style.gap = '8px';
+    left.appendChild(dot);
+    left.appendChild(titleEl);
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'toggle-btn' + (CONFIG.visible[visKey] ? ' on' : '');
+    toggleBtn.textContent = CONFIG.visible[visKey] ? 'ON' : 'OFF';
+    toggleBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      CONFIG.visible[visKey] = !CONFIG.visible[visKey];
+      toggleBtn.className = 'toggle-btn' + (CONFIG.visible[visKey] ? ' on' : '');
+      toggleBtn.textContent = CONFIG.visible[visKey] ? 'ON' : 'OFF';
+      dot.style.background = CONFIG.visible[visKey] ? '#4fc3f7' : '#555';
+      if (onChange) onChange();
+    });
+    head.appendChild(left);
+    head.appendChild(toggleBtn);
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'section-body';
+    children.forEach(ch => bodyEl.appendChild(ch));
+
+    let collapsed = false;
+    head.addEventListener('click', () => {
+      collapsed = !collapsed;
+      bodyEl.style.display = collapsed ? 'none' : '';
+    });
+
+    div.appendChild(head);
+    div.appendChild(bodyEl);
+    return div;
+  }
+
+  function updateVisibility() {
+    document.getElementById('plasma-wrap').style.display = CONFIG.visible.plasma ? '' : 'none';
+    document.getElementById('rings-wrap').style.display = CONFIG.visible.rings ? '' : 'none';
+    document.getElementById('particle-layer').style.opacity = CONFIG.visible.particles ? CONFIG.particles.opacity : 0;
+  }
+
+  const p = CONFIG.plasma;
+  const plasmaSection = section('Layer 1 · Plasma Sphere', 'plasma', [
+    slider('diameter %', p, 'diameter', 20, 200, 1, () => {
+      document.getElementById('plasma-wrap').style.transform = `scale(${p.diameter/100})`;
+    }),
+    slider('anim speed', p, 'timeScale', 0, 3, 0.1),
+    slider('texture scale', p, 'plasmaScale', 0.05, 0.5, 0.01),
+    slider('brightness', p, 'plasmaBrightness', 0.5, 3, 0.01),
+    slider('voids', p, 'voidThreshold', 0, 0.8, 0.01),
+    slider('rot speed X', p, 'rotationSpeedX', -0.01, 0.01, 0.001),
+    slider('rot speed Y', p, 'rotationSpeedY', -0.01, 0.01, 0.001),
+    slider('shell opacity', p, 'shellOpacity', 0, 1, 0.01),
+    colorPicker('deep', p, 'colorDeep'),
+    colorPicker('mid', p, 'colorMid'),
+    colorPicker('bright', p, 'colorBright'),
+    colorPicker('shell', p, 'shellColor'),
+    colorPicker('inner shell', p, 'shellBackColor'),
+    slider('inner opacity', p, 'shellBackOpacity', 0, 1, 0.01),
+    slider('bg blur', p, 'bgBlur', 0, 40, 1, updateBlur),
+    slider('blur size %', p, 'bgBlurSize', 20, 200, 1, updateBlur),
+  ], updateVisibility);
+
+  const r = CONFIG.rings;
+  const ringsSection = section('Layer 2 · Ghostly Sphere', 'rings', [
+    slider('diameter %', r, 'diameter', 20, 200, 1, buildRings),
+    slider('ring count', r, 'ringCount', 10, 80, 1, buildRings),
+    slider('spin dur', r, 'spinDuration', 2, 20, 0.5, buildRings),
+    slider('ring dur', r, 'ringDuration', 2, 20, 0.1, buildRings),
+    slider('delay step', r, 'delayStep', 0.01, 0.2, 0.01, buildRings),
+    slider('opacity step', r, 'opacityStep', 0.002, 0.03, 0.001, buildRings),
+    slider('border', r, 'borderWidth', 1, 4, 1, buildRings),
+  ], updateVisibility);
+
+  const pt = CONFIG.particles;
+  const particleSection = section('Layer 3 · Particle Sphere', 'particles', [
+    slider('scale', pt, 'scale', 0.3, 2.0, 0.01),
+    slider('dot size', pt, 'particleSize', 0.02, 0.3, 0.01),
+    slider('rot speed', pt, 'rotationSpeed', 0, 0.02, 0.001),
+    slider('opacity', pt, 'opacity', 0, 1, 0.05),
+    slider('repel radius', pt, 'repelRadius', 0, 12, 0.1),
+    slider('repel force', pt, 'repelStrength', 0, 10, 0.1),
+    slider('dampening', pt, 'dampening', 0.8, 0.99, 0.01),
+    slider('spring back', pt, 'returnStiffness', 0.005, 0.15, 0.005),
+    slider('noise', pt, 'noiseAmount', 0, 3, 0.1),
+  ], updateVisibility);
+
+  const b = CONFIG.bobbing;
+  const bobbingSection = section('Bobbing', 'plasma', [
+    slider('amplitude', b, 'amplitude', 0, 60, 1),
+    slider('speed', b, 'speed', 0.1, 3, 0.1),
+    slider('easing', b, 'easing', 0.5, 5, 0.1),
+  ]);
+
+  body.appendChild(plasmaSection);
+  body.appendChild(ringsSection);
+  body.appendChild(particleSection);
+  body.appendChild(bobbingSection);
+})();
+
+/* ── DRAGGABLE BACKGROUND ── */
+(function initDrag() {
+  const main = document.getElementById('main');
+  let dragging = false, startX = 0, startY = 0, offX = 0, offY = 0, baseX = 0, baseY = 0;
+
+  main.addEventListener('mousedown', e => {
+    if (e.target.closest('#gear-btn') || e.target.closest('#panel') || e.target.closest('[data-no-bg-drag]')) return;
+    dragging = true;
+    startX = e.clientX; startY = e.clientY;
+    baseX = offX; baseY = offY;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    offX = baseX + (e.clientX - startX);
+    offY = baseY + (e.clientY - startY);
+    main.style.backgroundPosition = `calc(50% + ${offX}px) calc(50% + ${offY}px)`;
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+})();
+</script>
+</body>
+</html>
